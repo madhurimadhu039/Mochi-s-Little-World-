@@ -211,7 +211,10 @@ button:focus-visible, [role='button']:focus-visible { outline: 3px solid #4b2fe0
 .floater.big { font-size: 19px; }
 
 /* ---------- responsive ---------- */
-@media (max-aspect-ratio: 4/5) { .stage { width: min(162vw, calc((100dvh - 110px) * 1.25)); } }
+@media (max-aspect-ratio: 4/5) {
+  .stage-wrap { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .stage { flex: 0 0 auto; width: min(120vw, calc((100dvh - 150px) * 1.25)); }
+}
 @media (max-width: 720px) {
   .stage-wrap { padding: 112px 0 150px; }
   .title p { display: none; }
@@ -226,7 +229,8 @@ button:focus-visible, [role='button']:focus-visible { outline: 3px solid #4b2fe0
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .title p { display: none; } .title h1 { font-size: 24px; }
-  .stage-wrap { padding: calc(env(safe-area-inset-top, 0px) + 32px) 0 calc(env(safe-area-inset-bottom, 0px) + 58px); } .stage { width: min(100vw, calc((100dvh - 64px) * 1.25)); }
+  .stage-wrap { display: flex; align-items: center; justify-content: center; overflow: hidden; padding: calc(env(safe-area-inset-top, 0px) + 32px) 0 calc(env(safe-area-inset-bottom, 0px) + 58px); }
+  .stage { flex: 0 0 auto; width: min(100vw, calc((100dvh - 64px) * 1.25)); }
   .chip { flex-direction: row; min-height: 44px; min-width: 0; gap: 6px; } .chip span { font-size: 18px; }
   .rail { gap: 8px; } .seg-btn { width: 38px; height: 38px; font-size: 18px; }
 }
@@ -798,7 +802,7 @@ button:focus-visible, [role='button']:focus-visible { outline: 3px solid #4b2fe0
 }
 
 @media (max-width: 400px) and (max-height: 700px) {
-  .stage { width: min(148vw, calc((100dvh - 150px) * 1.25)); }
+  .stage { width: min(118vw, calc((100dvh - 160px) * 1.25)); }
   .welcome-card p { font-size: 12px; margin: 4px 0 8px; }
 }
 
