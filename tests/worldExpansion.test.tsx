@@ -8,6 +8,7 @@ import { homeRepository } from '../src/features/home/storage';
 import { fishingRepository } from '../src/features/fishing/storage';
 import { dreamRepository } from '../src/features/dream/storage';
 import { scrapbookRepository } from '../src/features/scrapbook/storage';
+import { PanelErrorBoundary } from '../src/shared/PanelShell';
 import { WARDROBE_ITEMS } from '../src/data/wardrobe';
 import { FRIEND_IDS } from '../src/data/friends';
 
@@ -138,6 +139,81 @@ describe('Tiny Home, Fishing Pond, Dream World, Adventures & Scrapbook', () => {
     expect(screen.getByTestId('furniture-add-pottedFern')).not.toBeDisabled();
     fireEvent.click(screen.getByTestId('furniture-add-pottedFern'));
     expect(homeRepository.load().items.length).toBeGreaterThan(5);
+  });
+
+  it('opens Tiny Home directly from the island pink house icon, preserves progress, and handles reopen & Back to island', async () => {
+    window.localStorage.setItem('mochis-little-world:home:v1', JSON.stringify({
+      theme: 'sakura',
+      items: [
+        { uid: 'saved-1', id: 'cloudBed', x: 30, y: 65 },
+        { uid: 'saved-2', id: 'pastelSofa', x: 65, y: 72, flipped: true },
+      ],
+      unlockedIds: ['cloudBed', 'pastelSofa', 'pottedFern'],
+      layouts: [{ id: 'l-1', name: 'Cozy Sakura', theme: 'sakura', items: [{ uid: 'saved-1', id: 'cloudBed', x: 30, y: 65 }] }],
+      mochiPose: 'sleep',
+    }));
+
+    render(<App />);
+    for (let i = 0; i < 3; i++) {
+      fireEvent.click(screen.getByTestId('island-home-sign'));
+      await waitFor(() => expect(screen.getByTestId('home-panel')).toBeInTheDocument());
+      expect(screen.queryByText(/Cloud hiccup/i)).toBeNull();
+      expect(screen.getByText('Cozy Sakura')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Close tiny home' }));
+      expect(screen.queryByTestId('home-panel')).toBeNull();
+    }
+    expect(homeRepository.load().theme).toBe('sakura');
+    expect(homeRepository.load().layouts.length).toBe(1);
+    expect(homeRepository.load().mochiPose).toBe('sleep');
+  });
+
+  it('opens Tiny Home safely from the island icon even when saved home data has invalid or partial fields', async () => {
+    window.localStorage.setItem('mochis-little-world:home:v1', JSON.stringify({
+      theme: 'nonexistent-theme',
+      items: [null, 42, { uid: 'bad', id: 'unknownItem' }, { uid: 'ok', id: 'rugRound', x: 'oops', y: 999 }],
+      unlockedIds: 'not-an-array',
+      layouts: [null, { id: 'l', name: 'Test', theme: 'bogus', items: [{ uid: 'ok', id: 'teaTable', x: 50, y: 60 }] }],
+      mochiPose: 'flying',
+    }));
+
+    render(<App />);
+    fireEvent.click(screen.getByTestId('island-home-sign'));
+    await waitFor(() => expect(screen.getByTestId('home-panel')).toBeInTheDocument());
+    expect(screen.queryByText(/Cloud hiccup/i)).toBeNull();
+    expect(screen.getByText('Test')).toBeInTheDocument();
+  });
+
+  it('keeps PanelErrorBoundary recovery working for both render errors and stale chunk errors', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onClose = vi.fn();
+
+    const RenderBoom = () => {
+      throw new Error('Genuine render failure');
+    };
+    const { unmount } = render(
+      <PanelErrorBoundary onClose={onClose}>
+        <RenderBoom />
+      </PanelErrorBoundary>,
+    );
+    expect(screen.getByText('Oops! Cloud hiccup')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to island' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalled();
+    unmount();
+
+    const ChunkBoom = () => {
+      throw new TypeError('Failed to fetch dynamically imported module: https://example.com/assets/HomePanel-old.js');
+    };
+    render(
+      <PanelErrorBoundary onClose={onClose}>
+        <ChunkBoom />
+      </PanelErrorBoundary>,
+    );
+    expect(screen.getByText('Oops! Cloud hiccup')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh page' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to island' })).toBeInTheDocument();
+    spy.mockRestore();
   });
 
   it('opens Dream World via island portal, collects a dream star, and unlocks dream crystal in Home', async () => {

@@ -128,14 +128,58 @@ describe('Environment', () => {
   it('switches weather and shows the weather canvas', () => {
     render(<App />);
     const app = screen.getByTestId('app');
+    const sun = screen.getByRole('button', { name: 'Sunshine' });
+    const rain = screen.getByRole('button', { name: 'Rain' });
+    const snow = screen.getByRole('button', { name: 'Snow' });
     expect(screen.getByTestId('weather-canvas')).toBeInTheDocument();
-    click('Rain');
-    expect(app).toHaveAttribute('data-weather', 'rain');
-    expect(screen.getByRole('button', { name: 'Rain' })).toHaveAttribute('aria-pressed', 'true');
-    click('Snow');
-    expect(app).toHaveAttribute('data-weather', 'snow');
+
+    // Clicking Sun while already sunny gives immediate visible feedback (sun flash + Mochi cheer + bubble)
+    expect(app).toHaveAttribute('data-weather', 'sunny');
+    expect(sun).toHaveAttribute('aria-pressed', 'true');
     click('Sunshine');
     expect(app).toHaveAttribute('data-weather', 'sunny');
+    expect(sun).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('sun-flash')).toBeInTheDocument();
+    expect(mood()).toBe('happy');
+    expect(screen.getByTestId('bubble')).toHaveTextContent(/Sunshine/i);
+
+    // Rain activates rain exclusively
+    click('Rain');
+    expect(app).toHaveAttribute('data-weather', 'rain');
+    expect(rain).toHaveAttribute('aria-pressed', 'true');
+    expect(sun).toHaveAttribute('aria-pressed', 'false');
+    expect(snow).toHaveAttribute('aria-pressed', 'false');
+
+    // Sun clears rain back to sunny with visible sun flash
+    click('Sunshine');
+    expect(app).toHaveAttribute('data-weather', 'sunny');
+    expect(sun).toHaveAttribute('aria-pressed', 'true');
+    expect(rain).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('sun-flash')).toBeInTheDocument();
+
+    // Snow activates snow exclusively and Sun clears it back
+    click('Snow');
+    expect(app).toHaveAttribute('data-weather', 'snow');
+    expect(snow).toHaveAttribute('aria-pressed', 'true');
+    click('Sunshine');
+    expect(app).toHaveAttribute('data-weather', 'sunny');
+    expect(sun).toHaveAttribute('aria-pressed', 'true');
+    expect(snow).toHaveAttribute('aria-pressed', 'false');
+
+    // Weather stays consistent across opening and closing panels
+    click('Rain');
+    click('Garden');
+    click('Close garden');
+    expect(app).toHaveAttribute('data-weather', 'rain');
+    expect(rain).toHaveAttribute('aria-pressed', 'true');
+
+    // Clicking Sun at night keeps time independent, hides sun flash, and guides user clearly
+    click('Night');
+    click('Sunshine');
+    expect(app).toHaveAttribute('data-time', 'night');
+    expect(app).toHaveAttribute('data-weather', 'sunny');
+    expect(screen.queryByTestId('sun-flash')).toBeNull();
+    expect(screen.getByTestId('bubble')).toHaveTextContent(/Tap Day/i);
   });
 
   it('sound, music and calm-motion toggles', () => {

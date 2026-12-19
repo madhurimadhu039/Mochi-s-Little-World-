@@ -1,4 +1,4 @@
-import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Mochi } from './components/Mochi';
 import { Island } from './components/Island';
 import { GardenBed } from './components/GardenBed';
@@ -47,12 +47,12 @@ import { FRIENDS, FRIEND_IDS } from './data/friends';
 import { analytics, progressRepository } from './services';
 import type { Achievement, ActivePanel, FriendId, InteractionKind, Outfit, SecretId, TimeOfDay, Weather } from './types';
 
-// Lazy-loaded feature panels (code-split for smooth mobile performance)
-const HomePanel = lazy(() => import('./features/home/HomePanel'));
-const FishingPanel = lazy(() => import('./features/fishing/FishingPanel'));
-const DreamPanel = lazy(() => import('./features/dream/DreamPanel'));
-const AdventuresPanel = lazy(() => import('./features/adventures/AdventuresPanel'));
-const ScrapbookPanel = lazy(() => import('./features/scrapbook/ScrapbookPanel'));
+// Lazy-loaded feature panels (code-split with retry for smooth mobile & deploy reliability)
+const HomePanel = lazyWithRetry(() => import('./features/home/HomePanel'));
+const FishingPanel = lazyWithRetry(() => import('./features/fishing/FishingPanel'));
+const DreamPanel = lazyWithRetry(() => import('./features/dream/DreamPanel'));
+const AdventuresPanel = lazyWithRetry(() => import('./features/adventures/AdventuresPanel'));
+const ScrapbookPanel = lazyWithRetry(() => import('./features/scrapbook/ScrapbookPanel'));
 const ArcadePanel = lazyWithRetry(() => import('./features/arcade/ArcadePanel'));
 
 const SFX_FOR: Record<InteractionKind, Sfx> = {
@@ -82,6 +82,7 @@ export default function App() {
   const [bubble, setBubble] = useState<{ id: number; text: string } | null>(null);
   const [active, setActive] = useState<SecretId | null>(null);
   const [shootKey, setShootKey] = useState(0);
+  const [sunPulseKey, setSunPulseKey] = useState(0);
   const { items: floaters, spawn } = useFloaters();
 
   const timers = useRef<{ bubble?: number; toast?: number; notice?: number; secret?: number; idle?: number }>({});
@@ -336,10 +337,17 @@ export default function App() {
   };
 
   const changeWeather = (w: Weather) => {
+    const msg = w === 'sunny' && time === 'night'
+      ? 'Clear starry skies! Tap Day for full sunshine.'
+      : WEATHER_MESSAGES[w];
+    sound.play('switch');
+    say(msg);
+    if (w === 'sunny') {
+      if (time !== 'night') setSunPulseKey((k) => k + 1);
+      if (!mochi.asleep) mochi.cheer();
+    }
     if (w === weather) return;
     setWeather(w);
-    sound.play('switch');
-    say(WEATHER_MESSAGES[w]);
     recordWeather(w);
   };
 
@@ -429,7 +437,7 @@ export default function App() {
 
   return (
     <div className={`app${calm ? ' calm' : ''}`} data-time={time} data-weather={weather} data-testid="app">
-      <Sky time={time} weather={weather} active={active} shootKey={shootKey} onSecret={onSecret} />
+      <Sky time={time} weather={weather} active={active} shootKey={shootKey} sunPulseKey={sunPulseKey} onSecret={onSecret} />
 
       <main className="stage-wrap">
         <div className="stage">

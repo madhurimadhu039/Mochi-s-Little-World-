@@ -8,6 +8,7 @@ interface Props {
   weather: Weather;
   active: SecretId | null;
   shootKey: number;
+  sunPulseKey?: number;
   onSecret: (id: SecretId, e: React.SyntheticEvent) => void;
 }
 
@@ -28,7 +29,7 @@ const SkyCloud = ({ top, s, dur, delay }: (typeof CLOUDS)[number]) => (
   </div>
 );
 
-function SkyBase({ time, weather, active, shootKey, onSecret }: Props) {
+function SkyBase({ time, weather, active, shootKey, sunPulseKey = 0, onSecret }: Props) {
   const celestial = (cls: string) => (
     <button
       type="button"
@@ -46,6 +47,12 @@ function SkyBase({ time, weather, active, shootKey, onSecret }: Props) {
       <div className="sky-layer sky-night" />
 
       <div className="sun-rays ambient" />
+      {sunPulseKey > 0 && time !== 'night' && (
+        <>
+          <div key={`flash-${sunPulseKey}`} className={`sun-flash${time === 'sunset' ? ' sunset' : ''}`} data-testid="sun-flash" aria-hidden="true" />
+          <div key={`ring-${sunPulseKey}`} className={`sun-pulse-ring${time === 'sunset' ? ' sunset' : ''}`} aria-hidden="true" />
+        </>
+      )}
       {celestial('sun')}
       {celestial('moon')}
 
