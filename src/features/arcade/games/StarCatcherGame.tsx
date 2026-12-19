@@ -5,6 +5,10 @@ import type { ArcadeGameProps } from '../types';
 
 interface Drop { id: number; x: number; y: number; kind: 'gold' | 'rainbow' }
 
+function safePlay(sfx: Parameters<typeof sound.play>[0]) {
+  try { sound.play(sfx); } catch { /* ignore audio errors */ }
+}
+
 /** Game 2: Star Catcher — slide Mochi's basket to catch falling stars before 3 slip by. */
 export function StarCatcherGame({ paused, calm, onFinish }: ArcadeGameProps) {
   const [basketX, setBasketX] = useState(50);
@@ -22,11 +26,18 @@ export function StarCatcherGame({ paused, calm, onFinish }: ArcadeGameProps) {
   const elapsedRef = useRef(0);
   const spawnRef = useRef(0);
   const idRef = useRef(1);
+  const mountedRef = useRef(true);
   const doneRef = useRef(false);
   const finishCb = useRef(onFinish);
   finishCb.current = onFinish;
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
   const setX = (v: number) => {
+    if (paused || doneRef.current) return;
     const clamped = Math.max(10, Math.min(90, v));
     xRef.current = clamped;
     setBasketX(clamped);
@@ -34,7 +45,9 @@ export function StarCatcherGame({ paused, calm, onFinish }: ArcadeGameProps) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (paused) return;
+      if (paused || doneRef.current) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { e.preventDefault(); setX(xRef.current - 12); }
       if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { e.preventDefault(); setX(xRef.current + 12); }
     };
@@ -47,8 +60,8 @@ export function StarCatcherGame({ paused, calm, onFinish }: ArcadeGameProps) {
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
-      if (doneRef.current) return;
-      const dt = Math.min(0.05, (now - last) / 1000);
+      if (!mountedRef.current || doneRef.current) return;
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       elapsedRef.current += dt;
       const diff = difficultyScale(elapsedRef.current, calm);
@@ -75,7 +88,7 @@ export function StarCatcherGame({ paused, calm, onFinish }: ArcadeGameProps) {
           const pts = computeComboPoints(d.kind === 'rainbow' ? 25 : 10, comboRef.current);
           scoreRef.current += pts;
           setScore(scoreRef.current);
-          sound.play(comboRef.current % 3 === 0 ? 'combo' : 'star');
+          safePlay(comboRef.current % 3 === 0 ? 'combo' : 'star');
           continue;
         }
         if (ny > 100) {
@@ -83,7 +96,7 @@ export function StarCatcherGame({ paused, calm, onFinish }: ArcadeGameProps) {
           setCombo(0);
           missRef.current += 1;
           setMisses(missRef.current);
-          sound.play('miss');
+          safePlay('miss');
           if (missRef.current >= 3) {
             doneRef.current = true;
             finishCb.current(scoreRef.current);
@@ -118,7 +131,10 @@ export function StarCatcherGame({ paused, calm, onFinish }: ArcadeGameProps) {
         ref={fieldRef}
         className="arc-field arc-night"
         onPointerMove={(e) => { if (e.buttons > 0 || e.pointerType === 'touch') onPointer(e); }}
-        onPointerDown={onPointer}
+        onPointerDown={(e) => {
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore in synthetic events */ }
+          onPointer(e);
+        }}
         data-testid="star-catcher-field"
       >
         {drops.map((d) => (

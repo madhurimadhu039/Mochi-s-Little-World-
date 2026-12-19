@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { ARCADE_GAMES, ARCADE_GAME_IDS, ARCADE_MILESTONES } from './logic';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ARCADE_GAMES, ARCADE_GAME_IDS, ARCADE_MILESTONES, computeStars } from './logic';
+import { ArcadeErrorBoundary } from './ArcadeErrorBoundary';
 import { CloudHopGame } from './games/CloudHopGame';
 import { StarCatcherGame } from './games/StarCatcherGame';
 import { FluffMemoryGame } from './games/FluffMemoryGame';
@@ -26,13 +27,39 @@ interface Props {
 
 type View = 'lobby' | 'intro' | 'playing' | 'result';
 
+function safePlay(sfx: Parameters<typeof sound.play>[0]) {
+  try {
+    sound.play(sfx);
+  } catch {
+    /* audio failure must never block gameplay */
+  }
+}
+
 export default function ArcadePanel({ arcade, calm, onRecordResult, onReset, onClose }: Props) {
   const [view, setView] = useState<View>('lobby');
   const [gameId, setGameId] = useState<ArcadeGameId | null>(null);
   const [paused, setPaused] = useState(false);
   const [runKey, setRunKey] = useState(0);
   const [result, setResult] = useState<{ score: number; stars: number; isNewBest: boolean } | null>(null);
+  const mountedRef = useRef(true);
   const closeRef = useDialogAccessibility(onClose);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Automatically pause active games if the browser tab is hidden (mobile app switching).
+  useEffect(() => {
+    if (view !== 'playing') return;
+    const onVis = () => {
+      if (document.hidden && mountedRef.current) setPaused(true);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [view]);
 
   const meta = gameId ? ARCADE_GAMES[gameId] : null;
 
@@ -41,24 +68,41 @@ export default function ArcadePanel({ arcade, calm, onRecordResult, onReset, onC
     setPaused(false);
     setResult(null);
     setView('intro');
-    sound.play('switch');
+    safePlay('switch');
   };
 
-  const startGame = () => {
+  const startGame = useCallback(() => {
     setPaused(false);
+    setResult(null);
     setRunKey((k) => k + 1);
     setView('playing');
-    sound.play('sparkle');
-  };
+    safePlay('sparkle');
+  }, []);
 
-  const handleFinish = (score: number) => {
-    if (!gameId) return;
-    const res = onRecordResult(gameId, score);
+  const exitToLobby = useCallback(() => {
+    setPaused(false);
+    setResult(null);
+    setView('lobby');
+  }, []);
+
+  const handleFinish = useCallback((rawScore: number) => {
+    if (!gameId || !mountedRef.current) return;
+    const safeScore = Number.isFinite(rawScore) ? Math.max(0, Math.round(rawScore)) : 0;
+    let res: { score: number; stars: number; isNewBest: boolean };
+    try {
+      const saved = onRecordResult(gameId, safeScore);
+      res = { score: saved.score, stars: saved.stars, isNewBest: saved.isNewBest };
+    } catch (err) {
+      // Never let a reward/storage/event error block the game-over screen!
+      console.error('[Mochi Arcade] Failed to save result:', err);
+      res = { score: safeScore, stars: computeStars(gameId, safeScore), isNewBest: false };
+    }
+    if (!mountedRef.current) return;
     setResult(res);
     setPaused(false);
     setView('result');
-    sound.play(res.stars >= 1 ? 'win' : 'gameover');
-  };
+    safePlay(res.stars >= 1 ? 'win' : 'gameover');
+  }, [gameId, onRecordResult]);
 
   const renderGame = () => {
     if (!gameId) return null;
@@ -97,7 +141,7 @@ export default function ArcadePanel({ arcade, calm, onRecordResult, onReset, onC
               ? `${meta.instructions} Controls: ${meta.controls}`
               : 'Pick any game to read its instructions, press Start, earn up to 3 stars, and unlock bonus Wardrobe, Scrapbook, and Friendship XP rewards!'
           }
-          onBack={view !== 'lobby' ? () => { setPaused(false); setView('lobby'); } : undefined}
+          onBack={view !== 'lobby' ? exitToLobby : undefined}
           onClose={onClose}
           closeRef={closeRef}
         />
@@ -174,7 +218,7 @@ export default function ArcadePanel({ arcade, calm, onRecordResult, onReset, onC
               <button type="button" className="btn-primary" data-testid="arcade-start-btn" onClick={startGame}>
                 ▶ Start Game
               </button>
-              <button type="button" className="btn-soft" onClick={() => setView('lobby')}>
+              <button type="button" className="btn-soft" onClick={exitToLobby}>
                 Back
               </button>
             </div>
@@ -183,15 +227,17 @@ export default function ArcadePanel({ arcade, calm, onRecordResult, onReset, onC
 
         {view === 'playing' && meta && (
           <div data-testid="arcade-playing">
-            {renderGame()}
+            <ArcadeErrorBoundary key={`${gameId}-${runKey}`} onRetry={startGame} onBack={exitToLobby}>
+              {renderGame()}
+            </ArcadeErrorBoundary>
             <div className="arc-bar">
               <button type="button" className="btn-soft sm" data-testid="arcade-pause-btn" onClick={() => setPaused((p) => !p)}>
                 {paused ? '▶ Resume' : '⏸ Pause'}
               </button>
-              <button type="button" className="btn-soft sm" onClick={startGame}>
+              <button type="button" className="btn-soft sm" data-testid="arcade-restart-btn" onClick={startGame}>
                 🔄 Restart
               </button>
-              <button type="button" className="btn-soft sm" onClick={() => { setPaused(false); setView('lobby'); }}>
+              <button type="button" className="btn-soft sm" data-testid="arcade-exit-btn" onClick={exitToLobby}>
                 🚪 Exit
               </button>
             </div>
@@ -212,7 +258,7 @@ export default function ArcadePanel({ arcade, calm, onRecordResult, onReset, onC
             </div>
             <div className="preview-actions" style={{ justifyContent: 'center' }}>
               <button type="button" className="btn-primary" onClick={startGame}>▶ Play Again</button>
-              <button type="button" className="btn-soft" onClick={() => setView('lobby')}>All Games</button>
+              <button type="button" className="btn-soft" onClick={exitToLobby}>All Games</button>
             </div>
           </div>
         )}

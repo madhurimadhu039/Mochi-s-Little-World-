@@ -12,7 +12,7 @@ import { WeatherCanvas } from './components/WeatherCanvas';
 import { ActionDock, Rail, TopBar, WorldRail } from './components/Controls';
 import { AchievementsPanel, Floaters, Toast } from './components/Panels';
 import type { NoticeToast } from './components/Panels';
-import { LazyPanelShell } from './shared/PanelShell';
+import { LazyPanelShell, lazyWithRetry } from './shared/PanelShell';
 import { WorldMenu } from './shared/WorldMenu';
 import { useMochi } from './hooks/useMochi';
 import { useProgress } from './hooks/useProgress';
@@ -53,7 +53,7 @@ const FishingPanel = lazy(() => import('./features/fishing/FishingPanel'));
 const DreamPanel = lazy(() => import('./features/dream/DreamPanel'));
 const AdventuresPanel = lazy(() => import('./features/adventures/AdventuresPanel'));
 const ScrapbookPanel = lazy(() => import('./features/scrapbook/ScrapbookPanel'));
-const ArcadePanel = lazy(() => import('./features/arcade/ArcadePanel'));
+const ArcadePanel = lazyWithRetry(() => import('./features/arcade/ArcadePanel'));
 
 const SFX_FOR: Record<InteractionKind, Sfx> = {
   poke: 'poke', tickle: 'tickle', angry: 'angry', sleep: 'snore', wake: 'yawn', hatOn: 'sparkle',

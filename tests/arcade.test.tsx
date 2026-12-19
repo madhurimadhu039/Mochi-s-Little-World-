@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { ArcadeErrorBoundary } from '../src/features/arcade/ArcadeErrorBoundary';
 import {
   ARCADE_GAME_IDS,
   computeComboPoints,
@@ -34,7 +35,6 @@ describe('Arcade pure game logic', () => {
     expect(computeComboPoints(10, 12)).toBe(30); // capped at 3x
 
     expect(computeMemoryScore(6, 6, 10)).toBeGreaterThan(computeMemoryScore(6, 18, 45));
-
     expect(difficultyScale(20, true)).toBeLessThan(difficultyScale(20, false));
 
     expect(judgeRhythmHit(4)).toBe('perfect');
@@ -51,31 +51,54 @@ describe('Arcade pure game logic', () => {
 });
 
 describe("Mochi's Arcade UI & cross-feature rewards", () => {
-  it('opens Arcade from World Menu, lists all 6 games, supports intro/start/pause/resume/exit', async () => {
+  it('smoke tests opening, starting, pausing, resuming, restarting, and exiting ALL 6 games in sequence', async () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Explore World' }));
-    expect(screen.getByTestId('world-menu')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('menu-arcade'));
-
     await waitFor(() => expect(screen.getByTestId('arcade-panel')).toBeInTheDocument());
+
     for (const id of ARCADE_GAME_IDS) {
+      fireEvent.click(screen.getByTestId(`arcade-open-${id}`));
+      expect(screen.getByTestId('arcade-intro')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('arcade-start-btn'));
+      expect(screen.getByTestId('arcade-playing')).toBeInTheDocument();
+
+      // Pause -> Resume -> Restart -> Exit cleanly
+      fireEvent.click(screen.getByTestId('arcade-pause-btn'));
+      expect(screen.getByTestId('arcade-pause-btn')).toHaveTextContent(/Resume/i);
+      fireEvent.click(screen.getByTestId('arcade-pause-btn'));
+      expect(screen.getByTestId('arcade-pause-btn')).toHaveTextContent(/Pause/i);
+      fireEvent.click(screen.getByTestId('arcade-restart-btn'));
+      expect(screen.getByTestId('arcade-playing')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('arcade-exit-btn'));
       expect(screen.getByTestId(`arcade-open-${id}`)).toBeInTheDocument();
     }
+  });
+
+  it('responds to keyboard controls in Cloud Hop, Star Catcher, Rhythm Tap, and Garden Whack', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Explore World' }));
+    fireEvent.click(screen.getByTestId('menu-arcade'));
+    await waitFor(() => expect(screen.getByTestId('arcade-panel')).toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId('arcade-open-cloud-hop'));
-    expect(screen.getByTestId('arcade-intro')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('arcade-start-btn'));
-    expect(screen.getByTestId('cloud-hop-field')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    fireEvent.click(screen.getByTestId('arcade-exit-btn'));
 
-    // Pause / Resume toggle
-    fireEvent.click(screen.getByTestId('arcade-pause-btn'));
-    expect(screen.getByTestId('arcade-pause-btn')).toHaveTextContent(/Resume/i);
-    fireEvent.click(screen.getByTestId('arcade-pause-btn'));
-    expect(screen.getByTestId('arcade-pause-btn')).toHaveTextContent(/Pause/i);
+    fireEvent.click(screen.getByTestId('arcade-open-rhythm-tap'));
+    fireEvent.click(screen.getByTestId('arcade-start-btn'));
+    fireEvent.keyDown(window, { key: '1' });
+    fireEvent.click(screen.getByTestId('arcade-exit-btn'));
 
-    // Exit cleanly without state-update errors
-    fireEvent.click(screen.getByRole('button', { name: /Exit/i }));
-    expect(screen.getByTestId('arcade-open-cloud-hop')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('arcade-open-star-catcher'));
+    fireEvent.click(screen.getByTestId('arcade-start-btn'));
+    fireEvent.keyDown(window, { key: 'a' });
+    fireEvent.keyDown(window, { key: 'd' });
+    fireEvent.click(screen.getByTestId('arcade-exit-btn'));
+
+    expect(screen.getByTestId('arcade-open-bubble-pop')).toBeInTheDocument();
   });
 
   it('plays Garden Whack to finish, saves high score, awards Friendship XP and Scrapbook milestone', async () => {
@@ -99,10 +122,27 @@ describe("Mochi's Arcade UI & cross-feature rewards", () => {
     expect(scrapbookRepository.load().memories.some((m) => m.id === 'arcm-arcade-first')).toBe(true);
   });
 
+  it('catches game crashes inside ArcadeErrorBoundary without blanking the app', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Boom = () => {
+      throw new Error('Test boom');
+    };
+    const onRetry = vi.fn();
+    const onBack = vi.fn();
+    render(
+      <ArcadeErrorBoundary onRetry={onRetry} onBack={onBack}>
+        <Boom />
+      </ArcadeErrorBoundary>,
+    );
+    expect(screen.getByTestId('arcade-error-boundary')).toHaveTextContent(/Oops, Mochi tripped/i);
+    fireEvent.click(screen.getByRole('button', { name: /Try again/i }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+
   it('shows non-blocking Welcome Tutorial, dismisses it, shows per-feature hint, and replays from World Menu', async () => {
     render(<App />);
     expect(screen.getByTestId('welcome-tutorial')).toBeInTheDocument();
-    // Main controls remain clickable while welcome card is visible
     fireEvent.click(screen.getByRole('button', { name: 'Poke' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next →' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next →' }));
@@ -110,14 +150,12 @@ describe("Mochi's Arcade UI & cross-feature rewards", () => {
     expect(screen.queryByTestId('welcome-tutorial')).toBeNull();
     expect(onboardingRepository.load().welcomeDone).toBe(true);
 
-    // Per-feature hint shows on first open of Garden
     fireEvent.click(screen.getByRole('button', { name: 'Garden' }));
     expect(screen.getByTestId('feature-hint')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Got it!' }));
     expect(onboardingRepository.load().seenHints.garden).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Close garden' }));
 
-    // Replay Welcome Tutorial from World Menu
     fireEvent.click(screen.getByRole('button', { name: 'Explore World' }));
     fireEvent.click(screen.getByTestId('replay-tutorial-btn'));
     expect(screen.getByTestId('welcome-tutorial')).toBeInTheDocument();

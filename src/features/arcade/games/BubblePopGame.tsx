@@ -5,6 +5,10 @@ import type { ArcadeGameProps } from '../types';
 
 interface Bubble { id: number; x: number; y: number; speed: number; gold: boolean }
 
+function safePlay(sfx: Parameters<typeof sound.play>[0]) {
+  try { sound.play(sfx); } catch { /* ignore audio errors */ }
+}
+
 /** Game 6: Bubble Pop — pop floating pastel bubbles before they drift away! */
 export function BubblePopGame({ paused, calm, onFinish }: ArcadeGameProps) {
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
@@ -18,9 +22,15 @@ export function BubblePopGame({ paused, calm, onFinish }: ArcadeGameProps) {
   const leftRef = useRef(18);
   const spawnRef = useRef(0);
   const idRef = useRef(1);
+  const mountedRef = useRef(true);
   const doneRef = useRef(false);
   const finishCb = useRef(onFinish);
   finishCb.current = onFinish;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const pop = (id: number) => {
     if (paused || doneRef.current) return;
@@ -33,12 +43,14 @@ export function BubblePopGame({ paused, calm, onFinish }: ArcadeGameProps) {
     const pts = computeComboPoints(found.gold ? 25 : 10, streakRef.current);
     scoreRef.current += pts;
     setScore(scoreRef.current);
-    sound.play(found.gold ? 'combo' : 'pop');
+    safePlay(found.gold ? 'combo' : 'pop');
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (paused || e.key !== ' ') return;
+      if (paused || doneRef.current || e.key !== ' ') return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       e.preventDefault();
       const first = listRef.current[0];
       if (first) pop(first.id);
@@ -52,8 +64,8 @@ export function BubblePopGame({ paused, calm, onFinish }: ArcadeGameProps) {
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
-      if (doneRef.current) return;
-      const dt = Math.min(0.05, (now - last) / 1000);
+      if (!mountedRef.current || doneRef.current) return;
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       leftRef.current -= dt;
       setTimeLeft(Math.max(0, Math.ceil(leftRef.current)));
@@ -108,6 +120,10 @@ export function BubblePopGame({ paused, calm, onFinish }: ArcadeGameProps) {
             className={`arc-bubble-btn${b.gold ? ' gold' : ''}`}
             style={{ left: `${b.x}%`, top: `${b.y}%` }}
             aria-label={b.gold ? 'Pop golden bubble' : 'Pop bubble'}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              pop(b.id);
+            }}
             onClick={() => pop(b.id)}
           >
             {b.gold ? '🌟' : '🫧'}

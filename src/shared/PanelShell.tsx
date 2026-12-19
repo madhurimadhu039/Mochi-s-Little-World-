@@ -1,5 +1,19 @@
-import { Component, Suspense, useEffect, useRef } from 'react';
-import type { ErrorInfo, ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useRef } from 'react';
+import type { ComponentType, ErrorInfo, ReactNode } from 'react';
+
+/** Retry a lazy dynamic import once on transient network/cache failures. */
+export function lazyWithRetry<T extends ComponentType<any>>(
+  importer: () => Promise<{ default: T }>,
+) {
+  return lazy(async () => {
+    try {
+      return await importer();
+    } catch {
+      await new Promise((r) => window.setTimeout(r, 250));
+      return await importer();
+    }
+  });
+}
 
 /** Cute pastel loading state shown while a lazy-loaded feature panel streams in. */
 export function PanelLoadingState({ label = 'Opening magical place…' }: { label?: string }) {

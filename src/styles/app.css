@@ -678,7 +678,8 @@ button:focus-visible, [role='button']:focus-visible { outline: 3px solid #4b2fe0
 .pk-empty p { margin: 0; font-size: 13px; font-weight: 700; opacity: .78; }
 .pk-confirm-wrap { display: flex; align-items: center; gap: 8px; }
 .pk-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 16px; background: #fff9db; border: 2px solid #ffe48a; color: #614800; font: 700 12.5px/1.3 var(--body); box-shadow: 0 8px 20px rgba(70,50,120,.22); }
-.floating-hint-wrap { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); transform: translateX(-50%); width: min(94vw, 560px); z-index: 45; }
+.floating-hint-wrap { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 10px); transform: translateX(-50%); width: min(94vw, 560px); z-index: 45; pointer-events: none; }
+.floating-hint-wrap > * { pointer-events: auto; }
 
 .wmenu-card.highlight { background: linear-gradient(135deg, #fff5fb, #eef6ff); border-color: #c7b5ff; }
 .wmenu-dot { position: absolute; top: 8px; left: 8px; width: 11px; height: 11px; border-radius: 50%; background: #ff5c93; box-shadow: 0 0 0 3px #fff, 0 0 10px rgba(255,92,147,.6); }
@@ -704,7 +705,7 @@ button:focus-visible, [role='button']:focus-visible { outline: 3px solid #4b2fe0
 
 .arc-play-wrap { display: grid; gap: 8px; }
 .arc-hud { display: flex; justify-content: space-between; align-items: center; font: 800 15px var(--display); padding: 6px 12px; border-radius: 14px; background: #f4f0ff; }
-.arc-field { position: relative; width: 100%; height: 250px; border-radius: 22px; overflow: hidden; touch-action: none; user-select: none; }
+.arc-field { position: relative; width: 100%; height: 250px; border-radius: 22px; overflow: hidden; touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; }
 .arc-sky { background: linear-gradient(180deg, #8ed2ff, #dff3ff); }
 .arc-night { background: linear-gradient(180deg, #25337a, #5452a8); color: #fff; }
 .arc-rhythm { background: linear-gradient(180deg, #3c3478, #8c6ec4); }
@@ -726,14 +727,14 @@ button:focus-visible, [role='button']:focus-visible { outline: 3px solid #4b2fe0
 .arc-mem-card.done { background: #e8fce9; border-color: #82d98e; opacity: .88; }
 
 .arc-whack-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.arc-hole { position: relative; min-height: 92px; border: 2px solid #cbe6bd; border-radius: 20px; background: linear-gradient(180deg, #dff7d0, #b8e89e); cursor: pointer; display: grid; place-items: center; transition: transform .1s; }
+.arc-hole { position: relative; min-height: 92px; border: 2px solid #cbe6bd; border-radius: 20px; background: linear-gradient(180deg, #dff7d0, #b8e89e); cursor: pointer; display: grid; place-items: center; touch-action: manipulation; transition: transform .1s; }
 .arc-hole:active { transform: scale(.94); }
 .arc-hole.up { background: linear-gradient(180deg, #fff5d6, #d4f5c4); border-color: #8bd478; }
 .arc-hole.snail { background: #f2edff; }
 .arc-hole-num { position: absolute; top: 6px; left: 8px; font: 800 11px var(--display); opacity: .55; }
 .arc-hole-art { font-size: 38px; }
 
-.arc-bubble-btn { position: absolute; transform: translate(-50%, -50%); width: 52px; height: 52px; border: 0; border-radius: 50%; background: rgba(255,255,255,.55); font-size: 28px; cursor: pointer; box-shadow: inset 0 0 10px rgba(255,255,255,.9), 0 4px 12px rgba(100,130,220,.2); }
+.arc-bubble-btn { position: absolute; transform: translate(-50%, -50%); width: 52px; height: 52px; border: 0; border-radius: 50%; background: rgba(255,255,255,.55); font-size: 28px; cursor: pointer; touch-action: manipulation; box-shadow: inset 0 0 10px rgba(255,255,255,.9), 0 4px 12px rgba(100,130,220,.2); }
 .arc-bubble-btn.gold { background: rgba(255,244,180,.8); box-shadow: 0 0 16px rgba(255,220,90,.85); }
 
 /* ---------- Welcome Tutorial (non-blocking) ---------- */
@@ -778,7 +779,7 @@ button:focus-visible, [role='button']:focus-visible { outline: 3px solid #4b2fe0
   .arc-hole { min-height: 82px; }
   .arc-ctrl-row .btn-soft { min-height: 44px; padding: 8px 16px; }
   .season-pill, .tab-btn { min-height: 36px; }
-  .floating-hint-wrap { width: calc(100vw - 16px); bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+  .floating-hint-wrap { width: calc(100vw - 16px); top: calc(env(safe-area-inset-top, 0px) + 6px); bottom: auto; }
 }
 
 @media (max-width: 400px) {

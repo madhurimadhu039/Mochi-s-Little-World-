@@ -8,6 +8,10 @@ interface Note { id: number; lane: 0 | 1 | 2; y: number }
 const LANE_KEYS = ['1 / A', '2 / S', '3 / D'];
 const LANE_ICONS = ['🌸', '⭐', '💧'];
 
+function safePlay(sfx: Parameters<typeof sound.play>[0]) {
+  try { sound.play(sfx); } catch { /* ignore audio errors */ }
+}
+
 /** Game 4: Rhythm Tap — tap matching lane as falling notes cross the glowing ring. */
 export function RhythmTapGame({ paused, calm, onFinish }: ArcadeGameProps) {
   const [notes, setNotes] = useState<Note[]>([]);
@@ -22,9 +26,15 @@ export function RhythmTapGame({ paused, calm, onFinish }: ArcadeGameProps) {
   const spawnRef = useRef(0);
   const leftRef = useRef(20);
   const idRef = useRef(1);
+  const mountedRef = useRef(true);
   const doneRef = useRef(false);
   const finishCb = useRef(onFinish);
   finishCb.current = onFinish;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const hitLane = (lane: 0 | 1 | 2) => {
     if (paused || doneRef.current) return;
@@ -35,7 +45,7 @@ export function RhythmTapGame({ paused, calm, onFinish }: ArcadeGameProps) {
       comboRef.current = 0;
       setCombo(0);
       setFeedback('Oops!');
-      sound.play('miss');
+      safePlay('miss');
       return;
     }
     const verdict = judgeRhythmHit(Math.abs(candidate.y - 84));
@@ -43,7 +53,7 @@ export function RhythmTapGame({ paused, calm, onFinish }: ArcadeGameProps) {
       comboRef.current = 0;
       setCombo(0);
       setFeedback('Too early!');
-      sound.play('miss');
+      safePlay('miss');
       return;
     }
     notesRef.current = notesRef.current.filter((n) => n.id !== candidate.id);
@@ -54,12 +64,14 @@ export function RhythmTapGame({ paused, calm, onFinish }: ArcadeGameProps) {
     scoreRef.current += pts;
     setScore(scoreRef.current);
     setFeedback(verdict === 'perfect' ? '✨ Perfect!' : '👍 Good!');
-    sound.play(verdict === 'perfect' ? 'combo' : 'coin');
+    safePlay(verdict === 'perfect' ? 'combo' : 'coin');
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (paused) return;
+      if (paused || doneRef.current) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === '1' || e.key === 'a' || e.key === 'A') { e.preventDefault(); hitLane(0); }
       if (e.key === '2' || e.key === 's' || e.key === 'S') { e.preventDefault(); hitLane(1); }
       if (e.key === '3' || e.key === 'd' || e.key === 'D') { e.preventDefault(); hitLane(2); }
@@ -73,8 +85,8 @@ export function RhythmTapGame({ paused, calm, onFinish }: ArcadeGameProps) {
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
-      if (doneRef.current) return;
-      const dt = Math.min(0.05, (now - last) / 1000);
+      if (!mountedRef.current || doneRef.current) return;
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       leftRef.current -= dt;
       setTimeLeft(Math.max(0, Math.ceil(leftRef.current)));
@@ -120,7 +132,22 @@ export function RhythmTapGame({ paused, calm, onFinish }: ArcadeGameProps) {
       </div>
       <div className="arc-ctrl-row three">
         {([0, 1, 2] as const).map((l) => (
-          <button key={l} type="button" className="btn-soft arc-pad" onClick={() => hitLane(l)}>
+          <button
+            key={l}
+            type="button"
+            className="btn-soft arc-pad"
+            aria-label={`Hit lane ${l + 1}`}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              hitLane(l);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                hitLane(l);
+              }
+            }}
+          >
             {LANE_ICONS[l]} <small>{LANE_KEYS[l]}</small>
           </button>
         ))}

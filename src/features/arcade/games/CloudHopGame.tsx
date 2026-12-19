@@ -5,6 +5,10 @@ import type { ArcadeGameProps } from '../types';
 
 interface SkyItem { id: number; lane: 0 | 1 | 2; y: number; kind: 'star' | 'storm' | 'heart' }
 
+function safePlay(sfx: Parameters<typeof sound.play>[0]) {
+  try { sound.play(sfx); } catch { /* ignore audio errors */ }
+}
+
 /** Game 1: Cloud Hop — steer Mochi across 3 sky lanes to collect stars & dodge storm clouds. */
 export function CloudHopGame({ paused, calm, onFinish }: ArcadeGameProps) {
   const [lane, setLane] = useState<0 | 1 | 2>(1);
@@ -12,6 +16,7 @@ export function CloudHopGame({ paused, calm, onFinish }: ArcadeGameProps) {
   const [score, setScore] = useState(0);
   const [lives, setLives] = useState(3);
 
+  const fieldRef = useRef<HTMLDivElement>(null);
   const laneRef = useRef<0 | 1 | 2>(1);
   const itemsRef = useRef<SkyItem[]>([]);
   const scoreRef = useRef(0);
@@ -19,18 +24,27 @@ export function CloudHopGame({ paused, calm, onFinish }: ArcadeGameProps) {
   const elapsedRef = useRef(0);
   const spawnAccRef = useRef(0);
   const idRef = useRef(1);
+  const mountedRef = useRef(true);
   const finishedRef = useRef(false);
   const finishCb = useRef(onFinish);
   finishCb.current = onFinish;
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
   const moveLane = (next: 0 | 1 | 2) => {
+    if (paused || finishedRef.current) return;
     laneRef.current = next;
     setLane(next);
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (paused) return;
+      if (paused || finishedRef.current) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         e.preventDefault();
         moveLane(Math.max(0, laneRef.current - 1) as 0 | 1 | 2);
@@ -48,8 +62,8 @@ export function CloudHopGame({ paused, calm, onFinish }: ArcadeGameProps) {
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
-      if (finishedRef.current) return;
-      const dt = Math.min(0.05, (now - last) / 1000);
+      if (!mountedRef.current || finishedRef.current) return;
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       elapsedRef.current += dt;
       const diff = difficultyScale(elapsedRef.current, calm);
@@ -77,7 +91,7 @@ export function CloudHopGame({ paused, calm, onFinish }: ArcadeGameProps) {
           if (it.kind === 'storm') {
             livesRef.current -= 1;
             setLives(livesRef.current);
-            sound.play('hit');
+            safePlay('hit');
             if (livesRef.current <= 0) {
               finishedRef.current = true;
               finishCb.current(scoreRef.current);
@@ -87,7 +101,7 @@ export function CloudHopGame({ paused, calm, onFinish }: ArcadeGameProps) {
             const pts = it.kind === 'star' ? 10 : 5;
             scoreRef.current += pts;
             setScore(scoreRef.current);
-            sound.play('coin');
+            safePlay('coin');
           }
           continue;
         }
@@ -101,6 +115,13 @@ export function CloudHopGame({ paused, calm, onFinish }: ArcadeGameProps) {
     return () => cancelAnimationFrame(raf);
   }, [paused, calm]);
 
+  const onFieldPointer = (e: React.PointerEvent) => {
+    const r = fieldRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const rel = (e.clientX - r.left) / r.width;
+    moveLane(rel < 1 / 3 ? 0 : rel < 2 / 3 ? 1 : 2);
+  };
+
   const laneX = (l: 0 | 1 | 2) => (l === 0 ? 18 : l === 1 ? 50 : 82);
 
   return (
@@ -109,7 +130,12 @@ export function CloudHopGame({ paused, calm, onFinish }: ArcadeGameProps) {
         <span data-testid="arc-score">⭐ {score}</span>
         <span>{'💖'.repeat(Math.max(0, lives))}{'🤍'.repeat(Math.max(0, 3 - lives))}</span>
       </div>
-      <div className="arc-field arc-sky" data-testid="cloud-hop-field">
+      <div
+        ref={fieldRef}
+        className="arc-field arc-sky"
+        data-testid="cloud-hop-field"
+        onPointerDown={onFieldPointer}
+      >
         {[0, 1, 2].map((l) => (
           <div key={l} className="arc-lane-guide" style={{ left: `${laneX(l as 0 | 1 | 2)}%` }} />
         ))}
